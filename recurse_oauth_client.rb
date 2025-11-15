@@ -1,3 +1,6 @@
+require "bundler/setup"
+require "securerandom"
+require "oauth2"
 require_relative "./config"
 
 module RecurseOAuthClient

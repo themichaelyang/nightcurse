@@ -1,3 +1,6 @@
+require "bundler/setup"
+require "dotenv"
+Dotenv.load
 
 module Config
   def self.validate!
