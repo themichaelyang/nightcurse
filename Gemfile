@@ -8,3 +8,7 @@ gem "rackup", "~> 2.2"
 gem "puma", "~> 7.1"
 
 gem "dotenv", "~> 3.1"
+
+gem "pry", "~> 0.15.2"
+
+gem "oauth2", "~> 2.0"
