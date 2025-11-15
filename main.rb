@@ -62,12 +62,12 @@ module RecurseOAuthClient
     )
   end
 
-  # recurse.com/authorize
+  # recurse.com/oauth/authorize
   def self.authorize_url(state:, code_challenge:)
     @client.auth_code.authorize_url(
-      state: state, 
+      state: state,
       code_challenge: code_challenge, 
-      code_challenge_method: "S256"
+      code_challenge_method: "S256",
     )
   end
 
@@ -83,23 +83,32 @@ end
 class App < Sinatra::Application
   set :environment, Config.app_env
   enable :sessions
-  set :sessions, expire_after: 2592000, path: "/", httponly: true
+  set :sessions, httponly: true
 
   # Used to sign cookie session data with HMAC: https://sinatrarb.com/intro.html#session-secret-security
   set :session_secret, Config.session_secret
 
   get "/" do
-    "<a href=/login>login</a>"
+    if session[:user]
+      "Logged in as #{session[:user][:name]}. <a href=/logout>log out</a>"
+    else
+      "<a href=/login>login</a>"
+    end
+  end
+  
+  get "/logout" do
+    session.delete(:user)
+    redirect back
   end
 
   get "/login" do
     # prevent CSRF with state
     oauth2_state = SecureRandom.hex(32)
     session[:oauth2_state] = oauth2_state
-    puts 'login'
-    puts session.to_h
+    # puts 'login'
+    # puts session.to_h
 
-    # prevent code interception with pkce
+    # prevent code interception with pkce, if supported (OAuth 2.1)
     oauth2_pkce_verifier, oauth2_pkce_challenge = RecurseOAuthClient.code_verifier_and_challenge
     session[:oauth2_pkce_verifier] = oauth2_pkce_verifier
 
@@ -108,13 +117,26 @@ class App < Sinatra::Application
 
   get "/oauth2/redirect" do
     auth_code = params["code"]
-    puts "redirected..."
-    puts session.to_h
+    # puts "redirected..."
+    # puts session.to_h
     halt 400, "Invalid OAuth2 state" unless params[:state] == session[:oauth2_state]
 
-    access_token = RecurseOAuthClient.get_token(code: auth_code, code_verifier: session[:oauth2_pkce_verifier])
+    access = RecurseOAuthClient.get_token(code: auth_code, code_verifier: session[:oauth2_pkce_verifier])
+    # puts access.inspect
 
-    access_token.token
+    if access.expired?
+      access = access.refresh
+    end
+
+    rc_api = RecurseCenter::Client.new(api_key: access.token)
+    current_profile = rc_api.profiles.retrieve_current
+    user = {
+      name: "#{current_profile.first_name} #{current_profile.last_name}"
+    }
+    session[:user] = user
+
+    redirect back
+    # require 'pry'; binding.pry
   end
 end
 
