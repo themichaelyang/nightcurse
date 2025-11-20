@@ -5,6 +5,7 @@ require "securerandom"
 require_relative "./config"
 require_relative "./recurse_oauth_client"
 
+
 class App < Sinatra::Application
   set :environment, Config.app_env
 
@@ -42,8 +43,37 @@ class App < Sinatra::Application
   get "/nights" do
     access_token = session[:user][:access_token]
     user_id = session[:user][:id]
+
+    halt 400, "not logged in" unless user_id && access_token
+
     rc_api = RecurseCenter::Client.new(api_key: access_token)
-    recent_visits = rc_api.hub_visits.list(person_id: user_id, start_date: Date.today - 90)
+    recent_visits = rc_api.hub_visits.list(person_id: user_id, start_date: Date.today - 365)
+
+    late_visits = recent_visits.select do |visit|
+      visit.created_at.hour >= 0 && visit.created_at.hour < 5
+    end
+
+    last_visits_60_days = late_visits.select do |visit|
+      visit.date >= Date.today - 60
+    end
+
+    last_visits_30_days = late_visits.select do |visit|
+      visit.date >= Date.today - 30
+    end
+
+    "<h1>#{late_visits.count} late nights in the last year</h1>" + \
+    "<h1>#{last_visits_60_days.count} late nights in the last 60 days</h1>" + \
+    "<h1>#{last_visits_30_days.count} late nights in the last 30 days</h1>"
+  end
+
+  get "/nights/json" do
+    access_token = session[:user][:access_token]
+    user_id = session[:user][:id]
+
+    halt 400, "not logged in" unless user_id && access_token
+
+    rc_api = RecurseCenter::Client.new(api_key: access_token)
+    recent_visits = rc_api.hub_visits.list(person_id: user_id, start_date: Date.today - 365)
 
     late_visits = recent_visits.select do |visit|
       visit.created_at.hour >= 0 && visit.created_at.hour < 5
